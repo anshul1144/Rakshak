@@ -6,16 +6,19 @@ from pathlib import Path
 from django.core.management.utils import get_random_secret_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(os.environ.get('AEGIS_DATA_DIR') or BASE_DIR)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-# Load optional .env configuration for SMTP / SMS OTP providers
-_env_path = BASE_DIR / '.env'
-if _env_path.exists():
-    with open(_env_path, 'r', encoding='utf-8') as _ef:
-        for _line in _ef:
-            _line = _line.strip()
-            if _line and not _line.startswith('#') and '=' in _line:
-                _k, _v = _line.split('=', 1)
-                os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+# Load optional .env configuration for Django / SMTP / SMS OTP providers
+for _env_path in (DATA_DIR / '.env', BASE_DIR / '.env'):
+    if _env_path.exists():
+        with open(_env_path, 'r', encoding='utf-8') as _ef:
+            for _line in _ef:
+                _line = _line.strip()
+                if _line and not _line.startswith('#') and '=' in _line:
+                    _k, _v = _line.split('=', 1)
+                    os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+        break
 
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or get_random_secret_key()
 
@@ -75,7 +78,7 @@ ASGI_APPLICATION = 'aegis_backend.asgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': DATA_DIR / 'db.sqlite3',
     }
 }
 

@@ -47,20 +47,22 @@ def _mask_target(channel: str, target: str) -> str:
     return target
 
 def _reload_dotenv():
-    env_path = os.path.join(settings.BASE_DIR, ".env")
-    if os.path.exists(env_path):
-        try:
-            with open(env_path, "r", encoding="utf-8") as ef:
-                for line in ef:
-                    line = line.strip()
-                    if line and not line.startswith("#") and "=" in line:
-                        k, v = line.split("=", 1)
-                        k = k.strip()
-                        v = v.strip().strip('"').strip("'")
-                        if v:
-                            os.environ[k] = v
-        except Exception:
-            pass
+    data_dir = os.environ.get("AEGIS_DATA_DIR") or str(settings.BASE_DIR)
+    for env_path in (os.path.join(data_dir, ".env"), os.path.join(settings.BASE_DIR, ".env")):
+        if os.path.exists(env_path):
+            try:
+                with open(env_path, "r", encoding="utf-8") as ef:
+                    for line in ef:
+                        line = line.strip()
+                        if line and not line.startswith("#") and "=" in line:
+                            k, v = line.split("=", 1)
+                            k = k.strip()
+                            v = v.strip().strip('"').strip("'")
+                            if v:
+                                os.environ[k] = v
+                break
+            except Exception:
+                pass
 
 def _send_email_otp(email_addr: str, otp_code: str, username: str) -> tuple:
     _reload_dotenv()
@@ -392,7 +394,8 @@ def action_export_report(request):
     logs = db_service.load_logs()
     blocked_ips = db_service.load_blocked_ips()
 
-    threat_report_dir = os.path.join(settings.BASE_DIR.parent, "Threat report")
+    report_root = os.environ.get("AEGIS_DATA_DIR") or str(settings.BASE_DIR.parent)
+    threat_report_dir = os.path.join(report_root, "Threat report")
     if not os.path.exists(threat_report_dir):
         os.makedirs(threat_report_dir, exist_ok=True)
 

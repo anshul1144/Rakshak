@@ -73,8 +73,11 @@ build/
 .vite/
 *.local
 
-# Generated Threat Reports & Logs
+# Generated Threat Reports, Release Builds & Logs
 Threat report/
+release/
+rakshak_data/
+*.spec
 *.log
 logs/
 

@@ -10,9 +10,59 @@ import os
 import sys
 import time
 import socket
+import signal
+import threading
+import functools
 import urllib.request
 import subprocess
-import signal
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+IS_FROZEN = getattr(sys, "frozen", False)
+if IS_FROZEN:
+    BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable)))
+    APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    BUNDLE_DIR = os.path.dirname(os.path.abspath(__file__))
+    APP_DIR = BUNDLE_DIR
+
+BACKEND_DIR = os.path.join(BUNDLE_DIR, "backend")
+FRONTEND_DIR = os.path.join(BUNDLE_DIR, "frontend")
+
+
+def _init_writable_data_dir():
+    """Return a writable directory for SQLite DB, .env, logs, and PDF reports."""
+    if not IS_FROZEN:
+        return BACKEND_DIR
+    candidates = [
+        os.path.join(APP_DIR, "rakshak_data"),
+        os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "Rakshak"),
+    ]
+    for path in candidates:
+        try:
+            os.makedirs(path, exist_ok=True)
+            probe = os.path.join(path, ".write_test")
+            with open(probe, "w", encoding="utf-8") as fh:
+                fh.write("ok")
+            os.remove(probe)
+            return path
+        except Exception:
+            continue
+    return APP_DIR
+
+
+DATA_DIR = _init_writable_data_dir()
+if IS_FROZEN:
+    os.environ.setdefault("AEGIS_DATA_DIR", DATA_DIR)
+    # In windowed/noconsole PyInstaller builds stdout/stderr may be None
+    if sys.stdout is None or sys.stderr is None:
+        try:
+            _log_stream = open(os.path.join(DATA_DIR, "rakshak.log"), "a", encoding="utf-8", buffering=1)
+        except Exception:
+            _log_stream = open(os.devnull, "w", encoding="utf-8")
+        if sys.stdout is None:
+            sys.stdout = _log_stream
+        if sys.stderr is None:
+            sys.stderr = _log_stream
 
 try:
     import psutil
@@ -24,16 +74,14 @@ try:
 except ImportError:
     webview = None
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-BACKEND_DIR = os.path.join(BASE_DIR, "backend")
-FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
-
 BACKEND_URL = "http://127.0.0.1:8000"
 BACKEND_HEALTH_URL = f"{BACKEND_URL}/db/status"
 FRONTEND_URL = "http://127.0.0.1:3000"
 
 backend_proc = None
 frontend_proc = None
+_uvicorn_server = None
+_frontend_httpd = None
 _cleaned_up = False
 
 
@@ -53,7 +101,7 @@ def free_port(port):
         for proc in psutil.process_iter(['pid', 'name']):
             try:
                 for conn in proc.net_connections(kind='inet'):
-                    if conn.laddr.port == port:
+                    if conn.laddr.port == port and proc.pid != os.getpid():
                         print(f"[*] Terminating orphaned PID {proc.pid} ({proc.name()})...")
                         proc.kill()
                         time.sleep(0.4)
@@ -66,7 +114,8 @@ def free_port(port):
                 parts = line.strip().split()
                 if len(parts) >= 5 and f":{port}" in parts[1]:
                     pid = parts[-1]
-                    subprocess.run(f"taskkill /F /PID {pid}", shell=True, capture_output=True)
+                    if str(os.getpid()) != pid:
+                        subprocess.run(f"taskkill /F /PID {pid}", shell=True, capture_output=True)
         except Exception:
             pass
 
@@ -97,10 +146,51 @@ def terminate_process_tree(proc):
             pass
 
 
+def _start_backend_in_process():
+    """Start Django ASGI backend in-process on a background thread (used in frozen EXE)."""
+    global _uvicorn_server
+    if BACKEND_DIR not in sys.path:
+        sys.path.insert(0, BACKEND_DIR)
+
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "aegis_backend.settings")
+    os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
+
+    import django
+    from django.core.management import call_command
+
+    django.setup()
+    try:
+        call_command("migrate", interactive=False, verbosity=0)
+    except Exception as e:
+        print(f"[-] Migration note: {e}")
+
+    import uvicorn
+    from aegis_backend.asgi import application
+
+    config = uvicorn.Config(
+        application,
+        host="127.0.0.1",
+        port=8000,
+        log_level="warning",
+        use_colors=False,
+        log_config=None,
+    )
+    server = uvicorn.Server(config)
+    server.install_signal_handlers = lambda: None
+    _uvicorn_server = server
+
+    t = threading.Thread(target=server.run, daemon=True, name="AegisBackendThread")
+    t.start()
+    return t
+
+
 def start_backend():
     """Start Django ASGI backend server with SQLite ORM and ML engines."""
     global backend_proc
     print("[+] Starting Aegis Backend Engine (SQLite ORM + Telemetry + ML)...")
+
+    if IS_FROZEN:
+        return _start_backend_in_process()
 
     # Run database migrations silently
     try:
@@ -126,10 +216,37 @@ def start_backend():
     return backend_proc
 
 
+def _start_frontend_in_process(dist_dir):
+    """Serve compiled React dist/ assets via an in-process HTTP server."""
+    global _frontend_httpd
+
+    class QuietSPAHandler(SimpleHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            req_path = self.path.split("?", 1)[0].lstrip("/")
+            full_path = os.path.join(dist_dir, req_path)
+            if req_path and not os.path.exists(full_path):
+                self.path = "/index.html"
+            return super().do_GET()
+
+    handler = functools.partial(QuietSPAHandler, directory=dist_dir)
+    _frontend_httpd = ThreadingHTTPServer(("127.0.0.1", 3000), handler)
+    t = threading.Thread(target=_frontend_httpd.serve_forever, daemon=True, name="AegisFrontendThread")
+    t.start()
+    return t
+
+
 def start_frontend():
     """Start React Frontend (Vite Dev Server or compiled distribution)."""
     global frontend_proc
-    
+    dist_dir = os.path.join(FRONTEND_DIR, "dist")
+
+    if IS_FROZEN:
+        print("[+] Serving compiled React Dashboard from dist/ on :3000...")
+        return _start_frontend_in_process(dist_dir)
+
     # Check if npm is available and node_modules exists
     has_npm = False
     try:
@@ -139,7 +256,6 @@ def start_frontend():
         has_npm = False
 
     node_modules_dir = os.path.join(FRONTEND_DIR, "node_modules")
-    dist_dir = os.path.join(FRONTEND_DIR, "dist")
 
     if has_npm and os.path.isdir(node_modules_dir):
         print("[+] Starting React Frontend Dev Server (Vite on :3000)...")
@@ -166,7 +282,7 @@ def start_frontend():
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL
         )
-        
+
     return frontend_proc
 
 
@@ -189,13 +305,24 @@ def wait_for_service(url, service_name, timeout=25):
 
 
 def cleanup():
-    """Clean up all child processes when the native application window closes."""
+    """Clean up all child processes and in-process servers when the app window closes."""
     global _cleaned_up
     if _cleaned_up:
         return
     _cleaned_up = True
 
     print("\n[*] Shutting down Aegis services...")
+    if _frontend_httpd:
+        try:
+            _frontend_httpd.shutdown()
+            _frontend_httpd.server_close()
+        except Exception:
+            pass
+    if _uvicorn_server:
+        try:
+            _uvicorn_server.should_exit = True
+        except Exception:
+            pass
     if frontend_proc:
         terminate_process_tree(frontend_proc)
     if backend_proc:
@@ -215,11 +342,11 @@ def launch_native_window():
     address bars, or browser chrome.
     """
     print("[+] Launching Aegis Native Application Dashboard Window...")
-    
+
     if webview:
         try:
             # Create dedicated native desktop application window
-            window = webview.create_window(
+            webview.create_window(
                 title="AEGIS // AI Cyber Threat Operations Center",
                 url=FRONTEND_URL,
                 width=1440,
