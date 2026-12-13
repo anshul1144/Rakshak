@@ -1,0 +1,66 @@
+{
+    "features": [
+        "Destination Port",
+        "Flow Duration",
+        "Total Fwd Packets",
+        "Total Backward Packets",
+        "Total Length of Fwd Packets",
+        "Total Length of Bwd Packets",
+        "Flow Bytes/s",
+        "Flow Packets/s",
+        "Packet Length Mean",
+        "Packet Length Std"
+    ],
+    "label_mapping": {
+        "Normal": 0,
+        "DoS Attack": 1,
+        "Port Scan": 2,
+        "Brute Force": 3,
+        "Malware/Botnet": 4
+    },
+    "feature_aliases": {
+        "Destination Port": [
+            "Destination Port",
+            "Dst Port"
+        ],
+        "Flow Duration": [
+            "Flow Duration"
+        ],
+        "Total Fwd Packets": [
+            "Total Fwd Packets",
+            "Tot Fwd Pkts"
+        ],
+        "Total Backward Packets": [
+            "Total Backward Packets",
+            "Tot Bwd Pkts"
+        ],
+        "Total Length of Fwd Packets": [
+            "Total Length of Fwd Packets",
+            "TotLen Fwd Pkts"
+        ],
+        "Total Length of Bwd Packets": [
+            "Total Length of Bwd Packets",
+            "TotLen Bwd Pkts"
+        ],
+        "Flow Bytes/s": [
+            "Flow Bytes/s",
+            "Flow Byts/s"
+        ],
+        "Flow Packets/s": [
+            "Flow Packets/s",
+            "Flow Pkts/s"
+        ],
+        "Packet Length Mean": [
+            "Packet Length Mean",
+            "Pkt Len Mean"
+        ],
+        "Packet Length Std": [
+            "Packet Length Std",
+            "Pkt Len Std"
+        ]
+    },
+    "datasets": [
+        "CIC-IDS2017",
+        "CSE-CIC-IDS2018"
+    ]
+}

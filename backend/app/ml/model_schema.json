@@ -1,0 +1,20 @@
+{
+    "schema": "rakshak-network-v2",
+    "datasets": [
+        "CIC-IDS2017",
+        "CSE-CIC-IDS2018",
+        "UNSW-NB15"
+    ],
+    "features": [
+        "Destination Port",
+        "Flow Duration",
+        "Total Fwd Packets",
+        "Total Backward Packets",
+        "Total Length of Fwd Packets",
+        "Total Length of Bwd Packets",
+        "Flow Bytes/s",
+        "Flow Packets/s",
+        "Packet Length Mean",
+        "Packet Length Std"
+    ]
+}

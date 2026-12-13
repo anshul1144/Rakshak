@@ -1,0 +1,30 @@
+{
+    "model_type": "RandomForestClassifier",
+    "datasets": [
+        "CIC-IDS2017",
+        "CSE-CIC-IDS2018"
+    ],
+    "features": [
+        "Destination Port",
+        "Flow Duration",
+        "Total Fwd Packets",
+        "Total Backward Packets",
+        "Total Length of Fwd Packets",
+        "Total Length of Bwd Packets",
+        "Flow Bytes/s",
+        "Flow Packets/s",
+        "Packet Length Mean",
+        "Packet Length Std"
+    ],
+    "label_mapping": {
+        "Normal": 0,
+        "DoS Attack": 1,
+        "Port Scan": 2,
+        "Brute Force": 3,
+        "Malware/Botnet": 4
+    },
+    "max_samples_per_class": 40000,
+    "test_size": 0.2,
+    "accuracy": 0.9405423973280992,
+    "random_state": 42
+}

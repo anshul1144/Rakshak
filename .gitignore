@@ -1,0 +1,92 @@
+# Environment variables & Secrets
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+secrets.json
+credentials.json
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Virtual Environments
+venv/
+env/
+.venv/
+ENV/
+backend/app/ml/venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Django & Databases
+db.sqlite3
+*.sqlite3
+*.sqlite
+*.db
+threat_db.json
+backend/app/threat_db.json
+media/
+staticfiles/
+
+# ML Models, Weights & Artifacts
+*.pkl
+*.joblib
+*.h5
+*.hdf5
+*.onnx
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.model
+backend/app/ml/models/*.pkl
+backend/app/ml/evaluation/
+backend/app/ml/logs/
+
+# ML Datasets & Raw Data
+*.csv
+*.parquet
+*.tsv
+*.arff
+*.pcap
+*.pcapng
+*.zip
+*.tar.gz
+*.7z
+backend/app/ml/data/
+backend/app/ml/dataset
+backend/app/ml/datasets/
+
+# Node / Frontend build & dependencies
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+build/
+.vite/
+*.local
+
+# Generated Threat Reports & Logs
+Threat report/
+*.log
+logs/
+
+# IDE
+.vscode/
+.idea/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/

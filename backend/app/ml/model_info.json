@@ -1,0 +1,71 @@
+{
+    "model_type": "RandomForestClassifier",
+    "engine": "Network Threat Engine",
+    "datasets": [
+        "CIC-IDS2017",
+        "CSE-CIC-IDS2018",
+        "UNSW-NB15"
+    ],
+    "total_samples": 77633,
+    "features": [
+        "Destination Port",
+        "Flow Duration",
+        "Total Fwd Packets",
+        "Total Backward Packets",
+        "Total Length of Fwd Packets",
+        "Total Length of Bwd Packets",
+        "Flow Bytes/s",
+        "Flow Packets/s",
+        "Packet Length Mean",
+        "Packet Length Std"
+    ],
+    "number_of_features": 10,
+    "label_mapping": {
+        "Normal": 0,
+        "DoS Attack": 1,
+        "Port Scan": 2,
+        "Brute Force": 3,
+        "Malware/Botnet": 4
+    },
+    "test_size": 0.2,
+    "random_state": 42,
+    "accuracy": 0.8622,
+    "confusion_matrix": [
+        [
+            4795,
+            47,
+            14,
+            105,
+            39
+        ],
+        [
+            35,
+            4535,
+            23,
+            389,
+            18
+        ],
+        [
+            5,
+            350,
+            1605,
+            30,
+            12
+        ],
+        [
+            131,
+            497,
+            37,
+            2098,
+            37
+        ],
+        [
+            17,
+            282,
+            29,
+            42,
+            355
+        ]
+    ],
+    "trained_at": "2026-09-15 22:14:17"
+}
