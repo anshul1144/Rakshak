@@ -1,11 +1,12 @@
 """
-Build script to package Rakshak AI Cyber Shield into a standalone Windows .exe.
+Build script to package Rakshak AI Cyber Shield into a standalone release executable.
 
 Usage:
     python build_exe.py
 
 Output:
-    release/Rakshak.exe
+    - On Windows: release/Rakshak.exe
+    - On macOS:   release/Rakshak.app (+ release/Rakshak-macOS.zip)
 """
 
 import os
@@ -27,7 +28,8 @@ def ensure_frontend_build():
         print("[+] Using existing frontend/dist bundle.")
         return
     print("[+] Building React frontend (npm run build)...")
-    subprocess.run(["cmd.exe", "/c", "npm run build"], cwd=FRONTEND_DIR, check=True)
+    cmd = ["cmd.exe", "/c", "npm run build"] if sys.platform == "win32" else ["npm", "run", "build"]
+    subprocess.run(cmd, cwd=FRONTEND_DIR, check=True)
 
 
 def add_data_arg(src: Path, dest: str) -> str:
@@ -82,10 +84,12 @@ def build_exe():
     if BUILD_WORK_DIR.exists():
         shutil.rmtree(BUILD_WORK_DIR, ignore_errors=True)
 
+    is_macos = sys.platform == "darwin"
+
     args = [
         str(ROOT_DIR / "run_app.py"),
         "--name", "Rakshak",
-        "--onefile",
+        "--onedir" if is_macos else "--onefile",
         "--windowed",
         "--noconfirm",
         "--clean",
@@ -94,6 +98,8 @@ def build_exe():
         "--specpath", str(ROOT_DIR / "build"),
         "--paths", str(BACKEND_DIR),
     ]
+    if is_macos:
+        args.extend(["--osx-bundle-identifier", "com.rakshak.aicybershield"])
 
     for item in collect_data_files():
         args.extend(["--add-data", item])
@@ -137,7 +143,7 @@ def build_exe():
         "sklearn.utils._cython_blas",
         "sklearn.neighbors._partition_nodes",
         "sklearn.tree._utils",
-        "webview.platforms.edgechromium",
+        "webview.platforms.cocoa" if is_macos else "webview.platforms.edgechromium",
     ]
     for mod in hidden_imports:
         args.extend(["--hidden-import", mod])
@@ -170,14 +176,37 @@ def build_exe():
     ):
         args.extend(["--exclude-module", excl])
 
-    print("[+] Building standalone Windows executable (release/Rakshak.exe)...")
+    print(f"[+] Building standalone {'macOS .app' if is_macos else 'Windows .exe'} in {RELEASE_DIR}...")
     PyInstaller.__main__.run(args)
-    exe_path = RELEASE_DIR / "Rakshak.exe"
-    if exe_path.exists():
-        size_mb = exe_path.stat().st_size / (1024 * 1024)
-        print(f"[OK] Windows release EXE created: {exe_path} ({size_mb:.1f} MB)")
+    if is_macos:
+        app_path = RELEASE_DIR / "Rakshak.app"
+        if app_path.exists():
+            zip_path = shutil.make_archive(str(RELEASE_DIR / "Rakshak-macOS"), "zip", str(RELEASE_DIR), "Rakshak.app")
+            print(f"[OK] macOS release app created: {app_path}")
+            print(f"[OK] macOS release archive created: {zip_path}")
+            dmg_path = RELEASE_DIR / "Rakshak-macOS.dmg"
+            if shutil.which("hdiutil"):
+                subprocess.run(
+                    [
+                        "hdiutil", "create",
+                        "-volname", "Rakshak AI Cyber Shield",
+                        "-srcfolder", str(app_path),
+                        "-ov", "-format", "UDZO",
+                        str(dmg_path),
+                    ],
+                    check=False,
+                )
+                if dmg_path.exists():
+                    print(f"[OK] macOS disk image created: {dmg_path}")
+        else:
+            raise FileNotFoundError("Build finished but Rakshak.app was not found.")
     else:
-        raise FileNotFoundError("Build finished but Rakshak.exe was not found.")
+        exe_path = RELEASE_DIR / "Rakshak.exe"
+        if exe_path.exists():
+            size_mb = exe_path.stat().st_size / (1024 * 1024)
+            print(f"[OK] Windows release EXE created: {exe_path} ({size_mb:.1f} MB)")
+        else:
+            raise FileNotFoundError("Build finished but Rakshak.exe was not found.")
 
 
 if __name__ == "__main__":

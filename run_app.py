@@ -33,10 +33,16 @@ def _init_writable_data_dir():
     """Return a writable directory for SQLite DB, .env, logs, and PDF reports."""
     if not IS_FROZEN:
         return BACKEND_DIR
-    candidates = [
-        os.path.join(APP_DIR, "rakshak_data"),
-        os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "Rakshak"),
-    ]
+    if sys.platform == "darwin":
+        candidates = [
+            os.path.expanduser("~/Library/Application Support/Rakshak"),
+            os.path.join(APP_DIR, "rakshak_data"),
+        ]
+    else:
+        candidates = [
+            os.path.join(APP_DIR, "rakshak_data"),
+            os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "Rakshak"),
+        ]
     for path in candidates:
         try:
             os.makedirs(path, exist_ok=True)
@@ -248,9 +254,10 @@ def start_frontend():
         return _start_frontend_in_process(dist_dir)
 
     # Check if npm is available and node_modules exists
+    npm_cmd = ["cmd.exe", "/c", "npm"] if sys.platform == "win32" else ["npm"]
     has_npm = False
     try:
-        check = subprocess.run(["cmd.exe", "/c", "npm --version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        check = subprocess.run([*npm_cmd, "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         has_npm = (check.returncode == 0)
     except Exception:
         has_npm = False
@@ -260,7 +267,7 @@ def start_frontend():
     if has_npm and os.path.isdir(node_modules_dir):
         print("[+] Starting React Frontend Dev Server (Vite on :3000)...")
         frontend_proc = subprocess.Popen(
-            ["cmd.exe", "/c", "npm run dev"],
+            [*npm_cmd, "run", "dev"],
             cwd=FRONTEND_DIR,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL
@@ -277,7 +284,7 @@ def start_frontend():
     else:
         print("[+] Starting React Frontend...")
         frontend_proc = subprocess.Popen(
-            ["cmd.exe", "/c", "npm run dev"],
+            [*npm_cmd, "run", "dev"],
             cwd=FRONTEND_DIR,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL
@@ -367,8 +374,12 @@ def launch_native_window():
 
     # Fallback to borderless app shell if webview encounters any issue
     try:
-        print("[+] Booting Edge application frame fallback...")
-        subprocess.Popen(["cmd.exe", "/c", f"start msedge --app={FRONTEND_URL}"])
+        if sys.platform == "win32":
+            print("[+] Booting Edge application frame fallback...")
+            subprocess.Popen(["cmd.exe", "/c", f"start msedge --app={FRONTEND_URL}"])
+        else:
+            import webbrowser
+            webbrowser.open(FRONTEND_URL)
         print("[+] Application running. Press Ctrl+C in terminal to stop.")
         while True:
             time.sleep(1)
